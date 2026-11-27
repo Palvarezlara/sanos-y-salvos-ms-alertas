@@ -180,4 +180,18 @@ class AlertaServiceImplTest {
         assertThat(alertaService.existeActivaParaMascota("m1")).isTrue();
         assertThat(alertaService.existeActivaParaMascota("m2")).isFalse();
     }
+
+    @Test
+    void desactivarAlertas_pasa_a_inactiva_sin_dejar_marca_de_cierre() {
+        Alerta activa = alertaGuardada();
+        when(alertaRepository.findByMascotaIdAndEstado("64f1a2b3c4d5e6f7a8b9c0d1", EstadoAlerta.ACTIVA))
+                .thenReturn(List.of(activa));
+
+        alertaService.desactivarAlertas("64f1a2b3c4d5e6f7a8b9c0d1");
+
+        assertThat(activa.getEstado()).isEqualTo(EstadoAlerta.INACTIVA);
+        verify(alertaRepository).saveAll(List.of(activa));
+        /* a diferencia de reunificada/eliminada: si el reporte se vuelve a aprobar, la alerta debe poder crearse */
+        verify(mascotaCerradaRepository, never()).save(any(MascotaCerrada.class));
+    }
 }

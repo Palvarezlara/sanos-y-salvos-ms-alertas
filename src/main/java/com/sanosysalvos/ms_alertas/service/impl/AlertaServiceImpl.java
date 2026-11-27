@@ -94,6 +94,14 @@ public class AlertaServiceImpl implements AlertaService {
     }
 
     @Override
+    public void desactivarAlertas(String mascotaId) {
+        List<Alerta> activas = alertaRepository.findByMascotaIdAndEstado(mascotaId, EstadoAlerta.ACTIVA);
+        activas.forEach(alerta -> alerta.setEstado(EstadoAlerta.INACTIVA));
+        alertaRepository.saveAll(activas);
+        log.info("Alertas desactivadas por retiro del reporte: mascotaId={}, cantidad={}", mascotaId, activas.size());
+    }
+
+    @Override
     public boolean mascotaCerrada(String mascotaId) {
         return mascotaCerradaRepository.existsById(mascotaId);
     }

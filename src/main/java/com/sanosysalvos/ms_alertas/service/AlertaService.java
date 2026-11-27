@@ -26,5 +26,10 @@ public interface AlertaService {
 
     boolean mascotaCerrada(String mascotaId);
 
+    // Se llama al consumir mascota.retirada: el reporte se rechazó o volvió a moderación. Solo desactiva las
+    // alertas, SIN dejar la marca de "cerrado": si se vuelve a aprobar, mascota.reportada debe poder crear
+    // la alerta de nuevo.
+    void desactivarAlertas(String mascotaId);
+
     boolean existeActivaParaMascota(String mascotaId);
 }

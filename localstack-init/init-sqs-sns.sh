@@ -37,5 +37,13 @@ EOF
 crear_cola "cola-contacto" "contacto.solicitado"
 crear_cola "cola-mascota-reportada" "mascota.reportada"
 crear_cola "cola-mascota-reunificada" "mascota.reunificada"
+# aviso por correo de mensajes nuevos del chat (lo publica ms-chat, lo envia ms-alertas)
+crear_cola "cola-chat-aviso" "chat.mensaje.nuevo"
+# reportes eliminados en ms-mascotas: sus alertas de zona dejan de mostrarse
+crear_cola "cola-mascota-eliminada" "mascota.eliminada"
+# la misma baja la consume ms-chat para borrar las conversaciones del reporte (cada servicio su cola)
+crear_cola "cola-chat-mascota-eliminada" "mascota.eliminada"
+# reportes rechazados o devueltos a moderacion: su alerta de zona sale del mapa (no es un cierre definitivo)
+crear_cola "cola-mascota-retirada" "mascota.retirada"
 
 echo "LocalStack listo."

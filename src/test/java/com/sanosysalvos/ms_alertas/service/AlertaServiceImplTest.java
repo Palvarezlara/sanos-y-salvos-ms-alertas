@@ -23,7 +23,9 @@ import com.sanosysalvos.ms_alertas.dto.AlertaResponseDto;
 import com.sanosysalvos.ms_alertas.exception.ResourceNotFoundException;
 import com.sanosysalvos.ms_alertas.model.Alerta;
 import com.sanosysalvos.ms_alertas.model.EstadoAlerta;
+import com.sanosysalvos.ms_alertas.model.MascotaCerrada;
 import com.sanosysalvos.ms_alertas.repository.AlertaRepository;
+import com.sanosysalvos.ms_alertas.repository.MascotaCerradaRepository;
 import com.sanosysalvos.ms_alertas.service.impl.AlertaServiceImpl;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,6 +33,9 @@ class AlertaServiceImplTest {
 
     @Mock
     private AlertaRepository alertaRepository;
+
+    @Mock
+    private MascotaCerradaRepository mascotaCerradaRepository;
 
     private AlertaService alertaService;
 
@@ -56,7 +61,7 @@ class AlertaServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        alertaService = new AlertaServiceImpl(alertaRepository);
+        alertaService = new AlertaServiceImpl(alertaRepository, mascotaCerradaRepository);
     }
 
     @Test
@@ -105,5 +110,88 @@ class AlertaServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verify(alertaRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void desactivarPorMascota_pasa_a_inactiva_solo_las_alertas_activas_de_esa_mascota() {
+        Alerta activa = alertaGuardada();
+        when(alertaRepository.findByMascotaIdAndEstado("64f1a2b3c4d5e6f7a8b9c0d1", EstadoAlerta.ACTIVA))
+                .thenReturn(List.of(activa));
+
+        alertaService.desactivarPorMascota("64f1a2b3c4d5e6f7a8b9c0d1", "REUNIFICADA");
+
+        assertThat(activa.getEstado()).isEqualTo(EstadoAlerta.INACTIVA);
+        verify(alertaRepository).saveAll(List.of(activa));
+    }
+
+    @Test
+    void desactivarPorMascota_deja_la_marca_aunque_la_alerta_todavia_no_exista() {
+        // mascota.reunificada llego antes que mascota.reportada: sin la marca, la alerta nacia activa para siempre
+        when(alertaRepository.findByMascotaIdAndEstado("m-1", EstadoAlerta.ACTIVA)).thenReturn(List.of());
+        when(mascotaCerradaRepository.existsById("m-1")).thenReturn(false);
+
+        alertaService.desactivarPorMascota("m-1", "REUNIFICADA");
+
+        ArgumentCaptor<MascotaCerrada> captor = ArgumentCaptor.forClass(MascotaCerrada.class);
+        verify(mascotaCerradaRepository).save(captor.capture());
+        assertThat(captor.getValue().getMascotaId()).isEqualTo("m-1");
+        assertThat(captor.getValue().getMotivo()).isEqualTo("REUNIFICADA");
+        assertThat(captor.getValue().getCerradaEn()).isNotNull();
+    }
+
+    @Test
+    void desactivarPorMascota_no_repite_la_marca_si_el_evento_llega_dos_veces() {
+        when(alertaRepository.findByMascotaIdAndEstado("m-1", EstadoAlerta.ACTIVA)).thenReturn(List.of());
+        when(mascotaCerradaRepository.existsById("m-1")).thenReturn(true);
+
+        alertaService.desactivarPorMascota("m-1", "ELIMINADA");
+
+        verify(mascotaCerradaRepository, never()).save(any(MascotaCerrada.class));
+    }
+
+    @Test
+    void mascotaCerrada_consulta_la_marca() {
+        when(mascotaCerradaRepository.existsById("m-1")).thenReturn(true);
+        when(mascotaCerradaRepository.existsById("m-2")).thenReturn(false);
+
+        assertThat(alertaService.mascotaCerrada("m-1")).isTrue();
+        assertThat(alertaService.mascotaCerrada("m-2")).isFalse();
+    }
+
+    @Test
+    void buscarPorZona_devuelve_coordenadas_aproximadas_no_las_exactas() {
+        Alerta exacta = alertaGuardada();
+        exacta.setLatitudCentro(-33.456789);
+        exacta.setLongitudCentro(-70.663214);
+        when(alertaRepository.buscarPorZona(-33.45, -70.66, 2.0)).thenReturn(List.of(exacta));
+
+        AlertaResponseDto respuesta = alertaService.buscarPorZona(-33.45, -70.66, 2.0).get(0);
+
+        // ubicacion aproximada por privacidad (CLAUDE.md): 2 decimales, ~1,1 km
+        assertThat(respuesta.getLatitudCentro()).isEqualTo(-33.46);
+        assertThat(respuesta.getLongitudCentro()).isEqualTo(-70.66);
+    }
+
+    @Test
+    void existeActivaParaMascota_refleja_si_hay_alertas_activas() {
+        when(alertaRepository.findByMascotaIdAndEstado("m1", EstadoAlerta.ACTIVA)).thenReturn(List.of(alertaGuardada()));
+        when(alertaRepository.findByMascotaIdAndEstado("m2", EstadoAlerta.ACTIVA)).thenReturn(List.of());
+
+        assertThat(alertaService.existeActivaParaMascota("m1")).isTrue();
+        assertThat(alertaService.existeActivaParaMascota("m2")).isFalse();
+    }
+
+    @Test
+    void desactivarAlertas_pasa_a_inactiva_sin_dejar_marca_de_cierre() {
+        Alerta activa = alertaGuardada();
+        when(alertaRepository.findByMascotaIdAndEstado("64f1a2b3c4d5e6f7a8b9c0d1", EstadoAlerta.ACTIVA))
+                .thenReturn(List.of(activa));
+
+        alertaService.desactivarAlertas("64f1a2b3c4d5e6f7a8b9c0d1");
+
+        assertThat(activa.getEstado()).isEqualTo(EstadoAlerta.INACTIVA);
+        verify(alertaRepository).saveAll(List.of(activa));
+        /* a diferencia de reunificada/eliminada: si el reporte se vuelve a aprobar, la alerta debe poder crearse */
+        verify(mascotaCerradaRepository, never()).save(any(MascotaCerrada.class));
     }
 }

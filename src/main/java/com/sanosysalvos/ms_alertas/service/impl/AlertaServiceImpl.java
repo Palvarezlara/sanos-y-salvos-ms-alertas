@@ -11,7 +11,9 @@ import com.sanosysalvos.ms_alertas.dto.AlertaResponseDto;
 import com.sanosysalvos.ms_alertas.exception.ResourceNotFoundException;
 import com.sanosysalvos.ms_alertas.model.Alerta;
 import com.sanosysalvos.ms_alertas.model.EstadoAlerta;
+import com.sanosysalvos.ms_alertas.model.MascotaCerrada;
 import com.sanosysalvos.ms_alertas.repository.AlertaRepository;
+import com.sanosysalvos.ms_alertas.repository.MascotaCerradaRepository;
 import com.sanosysalvos.ms_alertas.service.AlertaService;
 
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 public class AlertaServiceImpl implements AlertaService {
 
     private final AlertaRepository alertaRepository;
+    private final MascotaCerradaRepository mascotaCerradaRepository;
 
     @Override
     public AlertaResponseDto crearAlerta(AlertaRequestDto dto) {
@@ -74,15 +77,51 @@ public class AlertaServiceImpl implements AlertaService {
         log.info("Alerta eliminada: id={}", id);
     }
 
+    @Override
+    public boolean existeActivaParaMascota(String mascotaId) {
+        return !alertaRepository.findByMascotaIdAndEstado(mascotaId, EstadoAlerta.ACTIVA).isEmpty();
+    }
+
+    @Override
+    public void desactivarPorMascota(String mascotaId, String motivo) {
+        List<Alerta> activas = alertaRepository.findByMascotaIdAndEstado(mascotaId, EstadoAlerta.ACTIVA);
+        activas.forEach(alerta -> alerta.setEstado(EstadoAlerta.INACTIVA));
+        alertaRepository.saveAll(activas);
+        if (!mascotaCerradaRepository.existsById(mascotaId)) {
+            mascotaCerradaRepository.save(new MascotaCerrada(mascotaId, motivo, LocalDateTime.now()));
+        }
+        log.info("Alertas desactivadas: mascotaId={}, motivo={}, cantidad={}", mascotaId, motivo, activas.size());
+    }
+
+    @Override
+    public void desactivarAlertas(String mascotaId) {
+        List<Alerta> activas = alertaRepository.findByMascotaIdAndEstado(mascotaId, EstadoAlerta.ACTIVA);
+        activas.forEach(alerta -> alerta.setEstado(EstadoAlerta.INACTIVA));
+        alertaRepository.saveAll(activas);
+        log.info("Alertas desactivadas por retiro del reporte: mascotaId={}, cantidad={}", mascotaId, activas.size());
+    }
+
+    @Override
+    public boolean mascotaCerrada(String mascotaId) {
+        return mascotaCerradaRepository.existsById(mascotaId);
+    }
+
     private AlertaResponseDto toResponseDto(Alerta alerta) {
         return AlertaResponseDto.builder()
                 .id(alerta.getId())
                 .mascotaId(alerta.getMascotaId())
-                .latitudCentro(alerta.getLatitudCentro())
-                .longitudCentro(alerta.getLongitudCentro())
+                .latitudCentro(aproximar(alerta.getLatitudCentro()))
+                .longitudCentro(aproximar(alerta.getLongitudCentro()))
                 .radioKm(alerta.getRadioKm())
                 .estado(alerta.getEstado())
                 .creadaEn(alerta.getCreadaEn())
                 .build();
+    }
+
+    // Los endpoints de lectura son publicos: la coordenada exacta (que llega en el evento de
+    // ms-mascotas) solo se usa internamente para calcular distancias. Hacia afuera se redondea
+    // a 2 decimales (~1,1 km), igual que hace ms-mascotas ("ubicacion aproximada", CLAUDE.md).
+    private static Double aproximar(Double coordenada) {
+        return coordenada == null ? null : Math.round(coordenada * 100.0) / 100.0;
     }
 }

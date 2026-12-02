@@ -17,7 +17,7 @@ spring:
     config:
       enabled: false
   datasource:
-    url: jdbc:h2:mem:alertasdb;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:alertasdb;DB_CLOSE_DELAY=-1;MODE=MySQL
     driver-class-name: org.h2.Driver
     username: sa
     password:
@@ -49,6 +49,10 @@ spring:
 contacto:
   remitente: test@example.com
 
+# secreto de servicio para /internal/** de ms-mascotas (el cliente exige minimo 32 caracteres)
+internal:
+  api-token: secreto-de-servicio-de-prueba-de-al-menos-32-caracteres
+
 ms-mascotas:
   base-url: http://localhost:8082
 
@@ -64,5 +68,6 @@ sqs:
   cola-contacto-url: http://localhost:4566/000000000000/test-cola-contacto
   cola-mascota-reportada-url: http://localhost:4566/000000000000/test-cola-mascota-reportada
   cola-mascota-reunificada-url: http://localhost:4566/000000000000/test-cola-mascota-reunificada
+  cola-chat-aviso-url: http://localhost:4566/000000000000/test-cola-chat-aviso
   consumidor:
     auto-arranque: false # los listeners no deben levantar un hilo real de polling en los tests

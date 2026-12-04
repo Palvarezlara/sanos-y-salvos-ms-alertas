@@ -54,6 +54,8 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html")
                     .access((autenticacion, contexto) -> new AuthorizationDecision(swaggerHabilitado))
+                // administrador de colas, tópicos y streams: crea y borra infraestructura de AWS, solo ADMINISTRADOR
+                .requestMatchers("/alertas/admin/**").hasRole("ADMINISTRADOR")
                 // Lectura de alertas de zona/mapa es de acceso libre para invitados,
                 // igual que Home/Listado en ms-mascotas (ver CLAUDE.md). Crear,
                 // actualizar o eliminar sigue requiriendo un access_token válido.

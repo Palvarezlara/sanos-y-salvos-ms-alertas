@@ -14,6 +14,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -79,6 +81,28 @@ public class GlobalExceptionHandler {
         log.warn("Dependencia no disponible: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(body(HttpStatus.SERVICE_UNAVAILABLE, "Servicio temporalmente no disponible, intenta más tarde"));
+    }
+
+    @ExceptionHandler(OperacionInvalidaException.class)
+    public ResponseEntity<Map<String, Object>> handleOperacionInvalida(OperacionInvalidaException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body(HttpStatus.BAD_REQUEST, ex.getMessage()));
+    }
+
+    // Errores de AWS del administrador de mensajería (por ejemplo, el laboratorio niega una operación):
+    // se informa el código de AWS pero nunca el detalle interno. 400/403/404 se respetan; el resto es 502.
+    @ExceptionHandler(AwsServiceException.class)
+    public ResponseEntity<Map<String, Object>> handleAws(AwsServiceException ex) {
+        String codigo = ex.awsErrorDetails() != null ? ex.awsErrorDetails().errorCode() : "desconocido";
+        log.warn("AWS rechazó la operación ({}): {}", codigo, ex.getMessage());
+        HttpStatus estado = switch (ex.statusCode()) {
+            case 400 -> HttpStatus.BAD_REQUEST;
+            case 403 -> HttpStatus.FORBIDDEN;
+            case 404 -> HttpStatus.NOT_FOUND;
+            default -> HttpStatus.BAD_GATEWAY;
+        };
+        Map<String, Object> respuesta = body(estado, "AWS rechazó la operación");
+        respuesta.put("codigoAws", codigo);
+        return ResponseEntity.status(estado).body(respuesta);
     }
 
     @ExceptionHandler(Exception.class)
